@@ -1,0 +1,122 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Roboto", "Noto Sans KR", system-ui, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* 인라인 SVG 아이콘 기본 스타일 */
+.svg-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+/* 세로 스크롤바 (본문, 관리자 목록) */
+.custom-scrollbar {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior-y: contain;
+}
+.custom-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #94a3b8;
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #64748b;
+}
+
+/* 가로 터치 스크롤바 (상단 카테고리 바 전용) */
+.custom-scrollbar-x {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.custom-scrollbar-x::-webkit-scrollbar {
+  height: 5px;
+}
+.custom-scrollbar-x::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar-x::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+}
+.custom-scrollbar-x::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8;
+}
+
+/* 미디어 뷰어 스타일 및 터치/마우스 분기 */
+.media-fit-contain {
+  object-fit: contain;
+}
+.media-fit-cover {
+  object-fit: cover;
+}
+
+#viewer-container {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+#viewer-image,
+#viewer-video {
+  transform-origin: center center;
+  will-change: transform;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  #viewer-prev-btn,
+  #viewer-next-btn {
+    display: none !important;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #viewer-prev-btn,
+  #viewer-next-btn {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease-in-out;
+  }
+  #viewer-modal:hover #viewer-prev-btn,
+  #viewer-modal:hover #viewer-next-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* hidden + flex 동시 사용 모달 호환 보장 */
+.hidden {
+  display: none !important;
+}
