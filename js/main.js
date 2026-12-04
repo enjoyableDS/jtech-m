@@ -17,19 +17,27 @@ import {
   nextMedia
 } from "./viewer.js";
 import {
-  requestAdminAccess,
+  initFolderUploadCompatibility,
+  openManageModal,
+  closeManageModal,
+  switchManageTab,
   closePasswordModal,
   verifyAdminPassword,
   changeAdminPasswordPrompt,
   configureSyncUrlPrompt,
-  toggleAdminModal,
-  renderAdminCategories,
+  renderManageModal,
   changeSortOrder,
   handleFileUpload,
   addNewCategoryPrompt,
-  renameSelectedCategory,
-  deleteSelectedCategory,
-  openCategoryAdminFromGallery
+  toggleSelectionMode,
+  toggleSelectAllMedia,
+  deleteSelectedMediaItems,
+  openMoveMediaModal,
+  closeMoveMediaModal,
+  confirmMoveMediaItems,
+  closeRenameMediaModal,
+  submitRenameMedia,
+  resolveDuplicateModal
 } from "./admin.js";
 
 async function applyCategoriesAndRender(newCategories, previousLocalCats) {
@@ -59,7 +67,7 @@ async function applyCategoriesAndRender(newCategories, previousLocalCats) {
   }
 
   if (!document.getElementById("admin-modal").classList.contains("hidden")) {
-    await renderAdminCategories();
+    await renderManageModal();
   }
 
   updateSyncStatusUI("idle");
@@ -106,8 +114,10 @@ function registerServiceWorker() {
 function bindUIEvents() {
   document.getElementById("brand-logo-btn")?.addEventListener("click", goHome);
   document.getElementById("btn-home")?.addEventListener("click", goHome);
-  document.getElementById("btn-open-admin")?.addEventListener("click", requestAdminAccess);
-  document.getElementById("btn-gallery-add-file")?.addEventListener("click", openCategoryAdminFromGallery);
+
+  // 무인증 미디어 관리 탭 즉시 진입
+  document.getElementById("btn-open-admin")?.addEventListener("click", () => openManageModal("media"));
+  document.getElementById("btn-gallery-add-file")?.addEventListener("click", () => openManageModal("media"));
 
   // 뷰어 버튼
   document.getElementById("zoom-reset-btn")?.addEventListener("click", () => resetMediaZoom(true));
@@ -116,45 +126,84 @@ function bindUIEvents() {
   document.getElementById("viewer-prev-btn")?.addEventListener("click", prevMedia);
   document.getElementById("viewer-next-btn")?.addEventListener("click", nextMedia);
 
-  // 비밀번호 모달
-  document.getElementById("btn-pw-close-x")?.addEventListener("click", closePasswordModal);
-  document.getElementById("btn-pw-cancel")?.addEventListener("click", closePasswordModal);
-  document.getElementById("password-form")?.addEventListener("submit", verifyAdminPassword);
+  // 관리 모달 탭 및 닫기
+  document.getElementById("tab-btn-media")?.addEventListener("click", () => switchManageTab("media"));
+  document.getElementById("tab-btn-settings")?.addEventListener("click", () => switchManageTab("settings"));
+  document.getElementById("btn-admin-close-x")?.addEventListener("click", closeManageModal);
+  document.getElementById("btn-admin-close-footer")?.addEventListener("click", closeManageModal);
 
-  // 관리자 모달
-  document.getElementById("btn-sync-url")?.addEventListener("click", configureSyncUrlPrompt);
-  document.getElementById("btn-change-pw")?.addEventListener("click", changeAdminPasswordPrompt);
-  document.getElementById("btn-admin-close-x")?.addEventListener("click", () => toggleAdminModal(false));
-  document.getElementById("btn-admin-close-footer")?.addEventListener("click", () => toggleAdminModal(false));
-  document.getElementById("btn-add-category")?.addEventListener("click", addNewCategoryPrompt);
-  document.getElementById("btn-rename-category")?.addEventListener("click", renameSelectedCategory);
-  document.getElementById("btn-delete-category")?.addEventListener("click", deleteSelectedCategory);
-
+  // 탭 1: 미디어 업로드, 정렬, 다중 선택
   document.getElementById("media-file-input")?.addEventListener("change", handleFileUpload);
   document.getElementById("media-folder-input")?.addEventListener("change", handleFileUpload);
   document.getElementById("admin-sort-select")?.addEventListener("change", (e) => {
     changeSortOrder(e.target.value);
   });
+  document.getElementById("btn-toggle-select-mode")?.addEventListener("click", () => toggleSelectionMode());
+  document.getElementById("btn-select-all-media")?.addEventListener("click", toggleSelectAllMedia);
+  document.getElementById("btn-move-selected-media")?.addEventListener("click", openMoveMediaModal);
+  document.getElementById("btn-delete-selected-media")?.addEventListener("click", deleteSelectedMediaItems);
+  document.getElementById("btn-exit-select-mode")?.addEventListener("click", () => toggleSelectionMode(false));
+
+  // 탭 2: 카테고리 및 관리자 설정
+  document.getElementById("btn-sync-url")?.addEventListener("click", configureSyncUrlPrompt);
+  document.getElementById("btn-change-pw")?.addEventListener("click", changeAdminPasswordPrompt);
+  document.getElementById("btn-add-category")?.addEventListener("click", addNewCategoryPrompt);
+
+  // 비밀번호 모달
+  document.getElementById("btn-pw-close-x")?.addEventListener("click", closePasswordModal);
+  document.getElementById("btn-pw-cancel")?.addEventListener("click", closePasswordModal);
+  document.getElementById("password-form")?.addEventListener("submit", verifyAdminPassword);
+
+  // 중복 파일 처리 모달
+  document.getElementById("btn-dup-overwrite")?.addEventListener("click", () => resolveDuplicateModal("overwrite"));
+  document.getElementById("btn-dup-skip")?.addEventListener("click", () => resolveDuplicateModal("skip"));
+  document.getElementById("btn-dup-cancel")?.addEventListener("click", () => resolveDuplicateModal("cancel"));
+
+  // 파일명 수정 모달
+  document.getElementById("btn-rename-media-close-x")?.addEventListener("click", closeRenameMediaModal);
+  document.getElementById("btn-rename-media-cancel")?.addEventListener("click", closeRenameMediaModal);
+  document.getElementById("rename-media-form")?.addEventListener("submit", submitRenameMedia);
+
+  // 카테고리 이동 모달
+  document.getElementById("btn-move-media-close-x")?.addEventListener("click", closeMoveMediaModal);
+  document.getElementById("btn-move-media-cancel")?.addEventListener("click", closeMoveMediaModal);
+  document.getElementById("btn-move-media-confirm")?.addEventListener("click", confirmMoveMediaItems);
 
   // 데스크톱 마우스 휠로 상단 카테고리 바 가로 스크롤 지원
   const topBar = document.getElementById("top-category-bar");
-  topBar?.addEventListener("wheel", (e) => {
-    if (topBar.scrollWidth > topBar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-      e.preventDefault();
-      topBar.scrollLeft += e.deltaY;
-    }
-  }, { passive: false });
+  topBar?.addEventListener(
+    "wheel",
+    (e) => {
+      if (topBar.scrollWidth > topBar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        topBar.scrollLeft += e.deltaY;
+      }
+    },
+    { passive: false }
+  );
 
   // 키보드 단축키
   document.addEventListener("keydown", (e) => {
     const viewerModal = document.getElementById("viewer-modal");
+    const dupModal = document.getElementById("duplicate-modal");
+    const renameModal = document.getElementById("rename-media-modal");
+    const moveModal = document.getElementById("move-media-modal");
     const pwModal = document.getElementById("password-modal");
+
     if (!viewerModal.classList.contains("hidden")) {
       if (e.key === "ArrowRight") nextMedia();
       if (e.key === "ArrowLeft") prevMedia();
       if (e.key === "Escape") closeViewer();
-    } else if (!pwModal.classList.contains("hidden")) {
-      if (e.key === "Escape") closePasswordModal();
+    } else if (e.key === "Escape") {
+      if (!dupModal.classList.contains("hidden")) {
+        resolveDuplicateModal("cancel");
+      } else if (!renameModal.classList.contains("hidden")) {
+        closeRenameMediaModal();
+      } else if (!moveModal.classList.contains("hidden")) {
+        closeMoveMediaModal();
+      } else if (!pwModal.classList.contains("hidden")) {
+        closePasswordModal();
+      }
     }
   });
 
@@ -176,5 +225,6 @@ function bindUIEvents() {
 registerServiceWorker();
 bindUIEvents();
 initViewerEvents();
+initFolderUploadCompatibility();
 updateSyncStatusUI("idle");
 loadDataFromDB();

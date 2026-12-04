@@ -1,5 +1,5 @@
 import { SVG_ICONS } from "./icons.js";
-import { state, revokeViewerObjectUrl } from "./state.js";
+import { state, revokeViewerObjectUrl, revokeViewerPreviewUrl } from "./state.js";
 import { getOriginalBlobById } from "./db.js";
 
 const MAX_ZOOM_SCALE = 4;
@@ -94,6 +94,61 @@ function setViewerOverlayOpacity(opacity) {
   const footer = document.getElementById("viewer-footer");
   [header, footer].forEach((el) => {
     if (el) el.style.opacity = String(opacity);
+  });
+}
+
+function setViewerLoading(visible) {
+  const loader = document.getElementById("viewer-loading");
+  if (!loader) return;
+  if (visible) {
+    loader.classList.remove("hidden");
+  } else {
+    loader.classList.add("hidden");
+  }
+}
+
+function showViewerPreview(item) {
+  const previewEl = document.getElementById("viewer-preview-image");
+  if (!previewEl) return;
+
+  revokeViewerPreviewUrl();
+  if (item && item.thumbBlob instanceof Blob) {
+    state.activeViewerPreviewUrl = URL.createObjectURL(item.thumbBlob);
+    previewEl.src = state.activeViewerPreviewUrl;
+    previewEl.className = `absolute inset-0 w-full h-full ${
+      state.isFitContain ? "media-fit-contain" : "media-fit-cover"
+    } pointer-events-none z-10`;
+  } else {
+    previewEl.classList.add("hidden");
+    previewEl.removeAttribute("src");
+  }
+}
+
+function hideViewerPreview() {
+  const previewEl = document.getElementById("viewer-preview-image");
+  if (previewEl) {
+    previewEl.classList.add("hidden");
+    previewEl.removeAttribute("src");
+  }
+  revokeViewerPreviewUrl();
+}
+
+function loadImageWithDecode(imgEl, src) {
+  return new Promise((resolve) => {
+    const finish = () => {
+      imgEl.onload = null;
+      imgEl.onerror = null;
+      resolve();
+    };
+    imgEl.onload = () => {
+      if (typeof imgEl.decode === "function") {
+        imgEl.decode().catch(() => {}).finally(finish);
+      } else {
+        finish();
+      }
+    };
+    imgEl.onerror = finish;
+    imgEl.src = src;
   });
 }
 
@@ -198,11 +253,17 @@ function getTouchDistance(t1, t2) {
 function applyViewerFitClass() {
   const imgEl = document.getElementById("viewer-image");
   const videoEl = document.getElementById("viewer-video");
+  const previewEl = document.getElementById("viewer-preview-image");
+  const fitClass = state.isFitContain ? "media-fit-contain" : "media-fit-cover";
+
   const isImgHidden = imgEl.classList.contains("hidden");
   const isVidHidden = videoEl.classList.contains("hidden");
+  imgEl.className = `w-full h-full ${fitClass}${isImgHidden ? " hidden" : ""}`;
+  videoEl.className = `w-full h-full ${fitClass}${isVidHidden ? " hidden" : ""}`;
 
-  imgEl.className = `w-full h-full ${state.isFitContain ? "media-fit-contain" : "media-fit-cover"}${isImgHidden ? " hidden" : ""}`;
-  videoEl.className = `w-full h-full ${state.isFitContain ? "media-fit-contain" : "media-fit-cover"}${isVidHidden ? " hidden" : ""}`;
+  if (previewEl && !previewEl.classList.contains("hidden")) {
+    previewEl.className = `absolute inset-0 w-full h-full ${fitClass} pointer-events-none z-10`;
+  }
 }
 
 async function updateViewerContent() {
@@ -221,11 +282,26 @@ async function updateViewerContent() {
   const imgEl = document.getElementById("viewer-image");
   const videoEl = document.getElementById("viewer-video");
 
+  // 이전 미디어 및 이벤트 정리
+  imgEl.onload = null;
+  imgEl.onerror = null;
+  imgEl.classList.add("hidden");
+  imgEl.removeAttribute("src");
+
+  videoEl.onloadeddata = null;
+  videoEl.oncanplay = null;
+  videoEl.onerror = null;
   videoEl.pause();
+  videoEl.classList.add("hidden");
   videoEl.removeAttribute("src");
   videoEl.load();
   revokeViewerObjectUrl();
 
+  // 1. 썸네일 즉시 선노출 + 로딩 스피너 표시
+  showViewerPreview(item);
+  setViewerLoading(true);
+
+  // 2. 단건 원본 Blob 비동기 조회
   const originalBlob = await getOriginalBlobById(item.id);
   if (token !== state.viewerLoadToken) return;
 
@@ -243,18 +319,38 @@ async function updateViewerContent() {
     mediaSrc = state.activeViewerObjectUrl;
   }
 
+  if (!mediaSrc) {
+    setViewerLoading(false);
+    hideViewerPreview();
+    return;
+  }
+
   if (item.type && item.type.startsWith("image/")) {
-    videoEl.classList.add("hidden");
-    imgEl.src = mediaSrc;
+    await loadImageWithDecode(imgEl, mediaSrc);
+    if (token !== state.viewerLoadToken) return;
+
     imgEl.classList.remove("hidden");
+    applyViewerFitClass();
+    setViewerLoading(false);
+    hideViewerPreview();
   } else {
-    imgEl.classList.add("hidden");
-    imgEl.removeAttribute("src");
+    const finishVideoLoading = () => {
+      if (token !== state.viewerLoadToken) return;
+      videoEl.onloadeddata = null;
+      videoEl.oncanplay = null;
+      videoEl.onerror = null;
+      setViewerLoading(false);
+      hideViewerPreview();
+    };
+
+    videoEl.onloadeddata = finishVideoLoading;
+    videoEl.oncanplay = finishVideoLoading;
+    videoEl.onerror = finishVideoLoading;
     videoEl.src = mediaSrc;
     videoEl.classList.remove("hidden");
+    applyViewerFitClass();
     videoEl.play().catch(() => {});
   }
-  applyViewerFitClass();
 }
 
 export async function openViewer(index) {
@@ -273,10 +369,22 @@ export function closeViewer() {
   state.viewerLoadToken++;
   const imgEl = document.getElementById("viewer-image");
   const videoEl = document.getElementById("viewer-video");
+
+  imgEl.onload = null;
+  imgEl.onerror = null;
+  imgEl.removeAttribute("src");
+  imgEl.classList.add("hidden");
+
+  videoEl.onloadeddata = null;
+  videoEl.oncanplay = null;
+  videoEl.onerror = null;
   videoEl.pause();
   videoEl.removeAttribute("src");
   videoEl.load();
-  imgEl.removeAttribute("src");
+  videoEl.classList.add("hidden");
+
+  setViewerLoading(false);
+  hideViewerPreview();
   revokeViewerObjectUrl();
   resetMediaZoom(false);
   document.getElementById("viewer-modal").classList.add("hidden");

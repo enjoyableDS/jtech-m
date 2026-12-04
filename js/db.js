@@ -108,11 +108,61 @@ export function saveMediaRecordV2(metaObj, originalBlob) {
   });
 }
 
+export function renameMediaItemInDB(id, newName) {
+  return new Promise((resolve, reject) => {
+    const tx = state.db.transaction("media", "readwrite");
+    const store = tx.objectStore("media");
+    const getReq = store.get(id);
+    getReq.onsuccess = () => {
+      const record = getReq.result;
+      if (record) {
+        record.name = newName;
+        store.put(record);
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = (e) => reject(e);
+  });
+}
+
+export function moveMediaItemsCategoryInDB(ids, targetCategoryId) {
+  return new Promise((resolve, reject) => {
+    const tx = state.db.transaction("media", "readwrite");
+    const store = tx.objectStore("media");
+    ids.forEach((id) => {
+      const getReq = store.get(id);
+      getReq.onsuccess = () => {
+        const record = getReq.result;
+        if (record) {
+          record.categoryId = targetCategoryId;
+          store.put(record);
+        }
+      };
+    });
+    tx.oncomplete = () => resolve();
+    tx.onerror = (e) => reject(e);
+  });
+}
+
 export function deleteMediaItemFromDB(id) {
   return new Promise((resolve, reject) => {
     const tx = state.db.transaction(["media", "media_files"], "readwrite");
     tx.objectStore("media").delete(id);
     tx.objectStore("media_files").delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = (e) => reject(e);
+  });
+}
+
+export function deleteMultipleMediaItemsFromDB(ids) {
+  return new Promise((resolve, reject) => {
+    const tx = state.db.transaction(["media", "media_files"], "readwrite");
+    const mediaStore = tx.objectStore("media");
+    const fileStore = tx.objectStore("media_files");
+    ids.forEach((id) => {
+      mediaStore.delete(id);
+      fileStore.delete(id);
+    });
     tx.oncomplete = () => resolve();
     tx.onerror = (e) => reject(e);
   });

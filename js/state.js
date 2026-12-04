@@ -1,18 +1,18 @@
 export const FIREBASE_CONFIG = {
-  databaseURL: "[https://jtech-m-default-rtdb.firebaseio.com](https://jtech-m-default-rtdb.firebaseio.com)"
+  databaseURL: "https://jtech-m-default-rtdb.firebaseio.com"
 };
 
 export const FIREBASE_SDK_URLS = [
-  "[https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js](https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js)",
-  "[https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js](https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js)"
+  "https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js",
+  "https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"
 ];
 
 export const SYNC_URL_STORAGE_KEY = "jtech_firebase_db_url";
 export const ADMIN_PW_KEY = "jtech_admin_password";
 
 export const DEFAULT_CATEGORIES = [
-  "JTECH", "시험성적서", "보양작업", "시공완료", "하자보수",
-  "유색컬러시공", "구축시공", "시공후하자", "고객후기", "가격표&서비스"
+  "평면도&가격표", "JTECH", "제품&성적서", "하자보수", "보양&시공",
+  "시공 후 하자", "서비스 시공", "유색 시공", "구축 시공", "고객 후기"
 ];
 
 export const THUMB_MAX_EDGE = 480;
@@ -37,13 +37,21 @@ export const state = {
   currentSortOrder: "asc",
   isUploadingMedia: false,
 
+  // 2단계: 탭/권한 분리 및 다중 선택 상태
+  activeManageTab: "media", // "media" | "settings"
+  isAdminUnlocked: false,
+  isSelectionMode: false,
+  selectedMediaIds: new Set(),
+  currentAdminMediaItems: [],
+
   galleryLoadToken: 0,
   adminLoadToken: 0,
   viewerLoadToken: 0,
 
   activeGalleryObjectUrls: [],
   activeAdminObjectUrls: [],
-  activeViewerObjectUrl: null
+  activeViewerObjectUrl: null,
+  activeViewerPreviewUrl: null
 };
 
 export function revokeGalleryObjectUrls() {
@@ -64,6 +72,13 @@ export function revokeViewerObjectUrl() {
   if (state.activeViewerObjectUrl) {
     URL.revokeObjectURL(state.activeViewerObjectUrl);
     state.activeViewerObjectUrl = null;
+  }
+}
+
+export function revokeViewerPreviewUrl() {
+  if (state.activeViewerPreviewUrl) {
+    URL.revokeObjectURL(state.activeViewerPreviewUrl);
+    state.activeViewerPreviewUrl = null;
   }
 }
 
